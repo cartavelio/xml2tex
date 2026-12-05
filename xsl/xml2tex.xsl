@@ -8,7 +8,6 @@
   xmlns:xso="tobereplaced" 
   version="2.0">
   
-  <xsl:import href="http://transpect.io/xslt-util/functx/xsl/functx.xsl"/>
   <xsl:import href="functions.xsl"/>
 
   <xsl:namespace-alias stylesheet-prefix="xso" result-prefix="xsl"/>
@@ -41,7 +40,6 @@
       
       <xsl:attribute name="version" select="$xslt-version"/>
 
-      <xso:import href="http://transpect.io/xslt-util/functx/xsl/functx.xsl"/>
       <xso:import href="http://transpect.io/xml2tex/xsl/functions.xsl"/>
 
       <xsl:apply-templates select="xsl:import, xsl:param, xsl:key"/>
