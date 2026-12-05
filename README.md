@@ -388,6 +388,6 @@ python3 tests/check_generator.py --classpath '/path/to/saxon10he.jar:/path/to/re
 The checks assert literal TeX output for a standalone mapping and an imported
 function override with a generated `xsl:next-match` chain. Duplicate Functx
 import warnings fail the check. The upstream PE memoization hints remain;
-Saxon HE may report that it ignores them. CI supplies the dependency catalog
-and jars from immutable docx2tex revision
-`797a0ec6bd4c4a2375a41498d528a12aff460a29`. Logs and outputs are retained.
+Saxon HE may report that it ignores them. The
+[CI workflow](.github/workflows/import-regressions.yml) defines the pinned
+docx2tex revision and dependency paths. Logs and outputs are retained.
