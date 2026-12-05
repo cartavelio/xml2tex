@@ -373,3 +373,21 @@ There are config options to allow a minimal set of customization:
 * With `table-col-declaration` you can specify a custom column declaration for all table columns.
 * `table-first-col-declaration` affects the first table column and takes precedence over `table-col-declaration`.
 * `table-last-col-declaration` applies to the last table column and is preferred over `table-col-declaration`.
+
+
+## Generator import regression checks
+
+Run the default generator and generated stylesheet with Python 3 and the pinned
+Saxon HE/resolver dependencies. No external Python packages are needed:
+
+```sh
+python3 tests/check_generator.py --classpath '/path/to/saxon10he.jar:/path/to/resolver/lib/*' \
+  --catalog /path/to/dependencies/catalog.xml --output /new/results/directory
+```
+
+The checks assert literal TeX output for a standalone mapping and an imported
+function override with a generated `xsl:next-match` chain. Duplicate Functx
+import warnings fail the check. The upstream PE memoization hints remain;
+Saxon HE may report that it ignores them. CI supplies the dependency catalog
+and jars from immutable docx2tex revision
+`797a0ec6bd4c4a2375a41498d528a12aff460a29`. Logs and outputs are retained.
