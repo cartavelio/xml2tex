@@ -2,15 +2,18 @@ package org.cartavelio.xml2tex
 
 import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
 import java.net.URI
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.Comparator
 import java.util.Locale
 import java.util.zip.GZIPInputStream
 import kotlin.io.path.createDirectories
 import kotlin.io.path.exists
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 import kotlin.io.path.writeText
 
 data class PinnedArchive(
@@ -19,7 +22,10 @@ data class PinnedArchive(
     val url: String,
     val sha256: String,
     val extractedDirectoryName: String,
-)
+) {
+    val cacheFileName: String
+        get() = "$extractedDirectoryName.tar.gz"
+}
 
 data class ResolvedDependencies(
     val xsltUtilDir: Path,
@@ -38,21 +44,21 @@ object Dependencies {
     val pinnedArchives: List<PinnedArchive> =
         listOf(
             PinnedArchive(
-                name = "xslt-util.tar.gz",
+                name = "xslt-util",
                 revision = XSLT_UTIL_REVISION,
                 url = "https://codeload.github.com/transpect/xslt-util/tar.gz/$XSLT_UTIL_REVISION",
                 sha256 = "14ab40e21f50b1c23f7ca20430b217bd2bb49cbcdccc92a1b17f5ba5aa6435f9",
                 extractedDirectoryName = "xslt-util-$XSLT_UTIL_REVISION",
             ),
             PinnedArchive(
-                name = "mml2tex.tar.gz",
+                name = "mml2tex",
                 revision = MML2TEX_REVISION,
                 url = "https://codeload.github.com/transpect/mml2tex/tar.gz/$MML2TEX_REVISION",
                 sha256 = "a601455e1d33cc43545bff4047cf5c953fe0928d975a230f1b4c35a94d74bfb4",
                 extractedDirectoryName = "mml2tex-$MML2TEX_REVISION",
             ),
             PinnedArchive(
-                name = "mml-normalize.tar.gz",
+                name = "mml-normalize",
                 revision = MML_NORMALIZE_REVISION,
                 url = "https://codeload.github.com/transpect/mml-normalize/tar.gz/$MML_NORMALIZE_REVISION",
                 sha256 = "797876ee52444b60f5b86f138a761e51fea926d28726aa6161c046c625a04584",
@@ -70,29 +76,13 @@ object Dependencies {
 
         val extracted = mutableMapOf<String, Path>()
         for (archive in pinnedArchives) {
-            val archivePath = cacheDir.resolve(archive.name)
-            if (!archivePath.exists()) {
-                val connection =
-                    URI(archive.url).toURL().openConnection().apply {
-                        connectTimeout = TIMEOUT_MS
-                        readTimeout = TIMEOUT_MS
-                    }
-                connection.getInputStream().use { input ->
-                    archivePath.writeBytes(input.readBytes())
-                }
-            }
-            verifyChecksum(archivePath, archive.sha256)
-            val destination = extractDir.resolve(archive.extractedDirectoryName)
-            if (!destination.exists()) {
-                extractTarGz(archivePath, extractDir)
-            }
-            check(destination.exists()) { "Expected extracted directory missing: $destination" }
-            extracted[archive.name] = destination
+            val archivePath = ensureArchive(archive, cacheDir)
+            extracted[archive.name] = ensureExtracted(archive, archivePath, extractDir)
         }
 
-        val xsltUtilDir = extracted.getValue("xslt-util.tar.gz")
-        val mml2texDir = extracted.getValue("mml2tex.tar.gz")
-        val mmlNormalizeDir = extracted.getValue("mml-normalize.tar.gz")
+        val xsltUtilDir = extracted.getValue("xslt-util")
+        val mml2texDir = extracted.getValue("mml2tex")
+        val mmlNormalizeDir = extracted.getValue("mml-normalize")
         val catalogFile = extractDir.resolve("xml2tex-catalog.xml")
         writeCatalog(
             target = catalogFile,
@@ -144,8 +134,112 @@ object Dependencies {
                 }
                 append("</catalog>\n")
             }
-        target.writeText(content)
+        val parent = target.toAbsolutePath().normalize().parent ?: Path.of(".")
+        parent.createDirectories()
+        val tempFile = Files.createTempFile(parent, ".${target.fileName}.", ".tmp")
+        var moved = false
+        try {
+            tempFile.writeText(content)
+            moveAtomically(tempFile, target, replaceExisting = true)
+            moved = true
+        } finally {
+            if (!moved && tempFile.exists()) {
+                Files.delete(tempFile)
+            }
+        }
         return target
+    }
+
+    private fun ensureArchive(
+        archive: PinnedArchive,
+        cacheDir: Path,
+    ): Path {
+        val archivePath = cacheDir.resolve(archive.cacheFileName)
+        if (!archivePath.exists()) {
+            val tempFile = Files.createTempFile(cacheDir, ".${archive.cacheFileName}.", ".tmp")
+            var moved = false
+            try {
+                val connection =
+                    URI(archive.url).toURL().openConnection().apply {
+                        connectTimeout = TIMEOUT_MS
+                        readTimeout = TIMEOUT_MS
+                    }
+                connection.getInputStream().use { input ->
+                    Files.copy(input, tempFile, StandardCopyOption.REPLACE_EXISTING)
+                }
+                verifyChecksum(tempFile, archive.sha256)
+                moveAtomically(tempFile, archivePath, replaceExisting = true)
+                moved = true
+            } finally {
+                if (!moved && tempFile.exists()) {
+                    Files.delete(tempFile)
+                }
+            }
+        }
+        verifyChecksum(archivePath, archive.sha256)
+        return archivePath
+    }
+
+    private fun ensureExtracted(
+        archive: PinnedArchive,
+        archivePath: Path,
+        extractDir: Path,
+    ): Path {
+        val destination = extractDir.resolve(archive.extractedDirectoryName)
+        if (!destination.exists()) {
+            val stageDir = Files.createTempDirectory(extractDir, ".extract-${archive.extractedDirectoryName}-")
+            try {
+                extractTarGz(archivePath, stageDir)
+                val stagedDestination = stageDir.resolve(archive.extractedDirectoryName)
+                check(stagedDestination.exists()) {
+                    "Expected extracted directory missing in archive: $stagedDestination"
+                }
+                try {
+                    moveAtomically(stagedDestination, destination, replaceExisting = false)
+                } catch (_: FileAlreadyExistsException) {
+                    check(destination.exists()) { "Expected extracted directory missing: $destination" }
+                }
+            } finally {
+                deleteRecursively(stageDir)
+            }
+        }
+        check(destination.exists()) { "Expected extracted directory missing: $destination" }
+        return destination
+    }
+
+    private fun moveAtomically(
+        source: Path,
+        target: Path,
+        replaceExisting: Boolean,
+    ) {
+        try {
+            if (replaceExisting) {
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            } else {
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE)
+            }
+        } catch (_: AtomicMoveNotSupportedException) {
+            if (replaceExisting) {
+                Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+            } else {
+                Files.move(source, target)
+            }
+        }
+    }
+
+    private fun deleteRecursively(root: Path) {
+        if (!root.exists()) {
+            return
+        }
+        Files.walk(root).use { stream ->
+            stream
+                .sorted(Comparator.reverseOrder())
+                .forEach { path ->
+                    if (path.exists()) {
+                        Files.delete(path)
+                    }
+                }
+        }
     }
 
     private fun verifyChecksum(
@@ -178,7 +272,7 @@ object Dependencies {
                     target.createDirectories()
                 } else {
                     target.parent.createDirectories()
-                    Files.copy(archive, target)
+                    Files.copy(archive, target, StandardCopyOption.REPLACE_EXISTING)
                 }
             }
         }

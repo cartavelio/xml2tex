@@ -21,9 +21,11 @@ if [[ -f "${SAXON_JAR}" && -f "${CALABASH_JAR}" ]]; then
   exit 0
 fi
 
-LOCK_FILE="${CACHE_DIR}/.build.lock"
-exec 9>"${LOCK_FILE}"
-flock 9
+if command -v flock >/dev/null 2>&1; then
+  LOCK_FILE="${CACHE_DIR}/.build.lock"
+  exec 9>"${LOCK_FILE}"
+  flock 9
+fi
 
 if [[ -f "${SAXON_JAR}" && -f "${CALABASH_JAR}" ]]; then
   printf 'SAXON_HE_JAR=%s\nXML_CALABASH_JAR=%s\n' "${SAXON_JAR}" "${CALABASH_JAR}"
@@ -33,13 +35,21 @@ fi
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/xml2tex-engines-XXXXXX")
 trap 'rm -rf -- "${WORK_DIR}"' EXIT
 
+sha256_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  else
+    shasum -a 256 "$1" | awk '{print $1}'
+  fi
+}
+
 download_and_verify() {
   local url=$1
   local target=$2
   local expected_sha=$3
   curl -fsSL "${url}" -o "${target}"
   local actual_sha
-  actual_sha=$(sha256sum "${target}" | awk '{print $1}')
+  actual_sha=$(sha256_file "${target}")
   if [[ "${actual_sha}" != "${expected_sha}" ]]; then
     echo "SHA-256 mismatch for ${url}: expected ${expected_sha}, got ${actual_sha}" >&2
     exit 1
@@ -53,7 +63,7 @@ if [[ ! -f "${SAXON_JAR}" ]]; then
     "${SAXON_SHA256}"
   tar -xzf "${WORK_DIR}/saxonmirrorhe.tar.gz" -C "${WORK_DIR}"
   mkdir -p "${WORK_DIR}/fake-bin"
-  ln -sf /usr/bin/false "${WORK_DIR}/fake-bin/dotnet"
+  ln -sf "$(command -v false)" "${WORK_DIR}/fake-bin/dotnet"
   (
     cd "${WORK_DIR}/saxonmirrorhe-${SAXON_REV}"
     PATH="${WORK_DIR}/fake-bin:${PATH}" "${SCRIPT_DIR}/with-jdk.sh" -- \

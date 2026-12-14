@@ -103,7 +103,6 @@
   <p:option name="always-use-left-right" as="xs:string" select="'no'"/>
   <p:option name="collect-all-xsl" as="xs:string" select="'no'"/>
   <p:option name="xslt-version" as="xs:string" select="'2.0'"/>
-  <p:option name="store-additional-outputs" as="xs:string" select="'yes'"/>
   <p:option name="parameters" as="map(xs:QName, item()*)" select="map {}">
     <p:documentation>
       Additional XProc 3.0 QName parameter map merged over the paths param-set.
@@ -552,12 +551,18 @@
     message="Apply xml2tex configuration and convert XML to LaTeX"
     status-dir-uri="{$status-dir-uri}"/>
 
-  <!-- Keep generated-xsl unmodified, but strip xsl:output method=text for intermediate XML modes -->
-  <p:delete name="conf-xsl-for-modes" match="/xsl:stylesheet/xsl:output">
+  <p:delete match="/xsl:stylesheet/xsl:output">
     <p:with-input port="source">
       <p:pipe step="debug-conf" port="result"/>
     </p:with-input>
   </p:delete>
+  <p:insert name="conf-xsl-for-modes" match="/xsl:stylesheet" position="last-child">
+    <p:with-input port="insertion">
+      <p:inline exclude-inline-prefixes="p c xs map dbk mml mml2tex xml2tex tr">
+        <xsl:output method="xml" media-type="application/xml" encoding="UTF-8"/>
+      </p:inline>
+    </p:with-input>
+  </p:insert>
 
   <!-- Apply generated stylesheet in three modes: escape-bad-chars, xml2tex, clean -->
   <xml2tex:xslt-mode name="escape-bad-chars" prefix="{$prefix}30"
@@ -610,50 +615,41 @@
   </xml2tex:xslt-mode>
 
   <!-- Store nested xml2tex:file outputs (c:data inside /c:data) and strip them from primary output -->
-  <p:choose name="handle-additional-outputs">
+  <p:viewport name="store-additional-outputs" match="/c:data//c:data[@href]">
     <p:with-input>
       <p:pipe step="clean" port="result"/>
     </p:with-input>
-    <p:when test="$store-additional-outputs = ('yes', 'true') and exists(/c:data//c:data[@href])">
-      <p:output port="result" primary="true"/>
-      <p:viewport name="store-additional-outputs" match="/c:data//c:data[@href]">
-        <p:variable name="file-href" as="xs:string" select="string(/c:data/@href)"/>
-        <p:variable name="file-method" as="xs:string" select="(string(/c:data/@method)[normalize-space()], 'text')[1]"/>
-        <p:variable name="file-encoding" as="xs:string" select="(string(/c:data/@encoding)[normalize-space()], 'utf-8')[1]"/>
+    <p:variable name="file-href" as="xs:string" select="string(/c:data/@href)"/>
+    <p:variable name="file-method" as="xs:string" select="(string(/c:data/@method)[normalize-space()], 'text')[1]"/>
+    <p:variable name="file-encoding" as="xs:string" select="(string(/c:data/@encoding)[normalize-space()], 'utf-8')[1]"/>
 
-        <p:choose>
-          <p:when test="$file-method = ('xml', 'html', 'xhtml')">
-            <p:unwrap match="c:data"/>
-            <p:store href="{$file-href}">
-              <p:with-option name="serialization"
-                select="map { 'method': $file-method, 'encoding': $file-encoding }"/>
-            </p:store>
-            <p:sink/>
-          </p:when>
-          <p:otherwise>
-            <p:store href="{$file-href}">
-              <p:with-option name="serialization"
-                select="map { 'method': 'text', 'encoding': $file-encoding }"/>
-            </p:store>
-            <p:sink/>
-          </p:otherwise>
-        </p:choose>
+    <p:choose>
+      <p:when test="$file-method = ('xml', 'html', 'xhtml')">
+        <p:unwrap match="c:data"/>
+        <p:store href="{$file-href}">
+          <p:with-option name="serialization"
+            select="map { 'method': $file-method, 'encoding': $file-encoding }"/>
+        </p:store>
+        <p:sink/>
+      </p:when>
+      <p:otherwise>
+        <p:store href="{$file-href}">
+          <p:with-option name="serialization"
+            select="map { 'method': 'text', 'encoding': $file-encoding }"/>
+        </p:store>
+        <p:sink/>
+      </p:otherwise>
+    </p:choose>
 
-        <p:identity>
-          <p:with-input><p:empty/></p:with-input>
-        </p:identity>
-      </p:viewport>
-    </p:when>
-    <p:otherwise>
-      <p:output port="result" primary="true"/>
-      <p:identity/>
-    </p:otherwise>
-  </p:choose>
+    <p:identity>
+      <p:with-input><p:empty/></p:with-input>
+    </p:identity>
+  </p:viewport>
 
   <!-- Serialize primary c:data result to UTF-8 text/plain -->
   <p:xslt name="serialize-tex">
     <p:with-input port="source">
-      <p:pipe step="handle-additional-outputs" port="result"/>
+      <p:pipe step="store-additional-outputs" port="result"/>
     </p:with-input>
     <p:with-input port="stylesheet">
       <p:inline expand-text="false">

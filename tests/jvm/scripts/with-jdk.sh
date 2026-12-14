@@ -1,11 +1,47 @@
 #!/usr/bin/env bash
-# Run one explicit command with the pinned Linux x64 JDK17, without editing profiles.
+# Run one explicit command with JDK 17 (reusing JAVA_HOME/PATH JDK 17 when present,
+# otherwise bootstrapping the checksum-pinned Linux x64 Temurin JDK 17).
 # Usage: with-jdk.sh [--] COMMAND [ARG ...]; no arguments prints the JDK home.
 # JDK_CACHE_DIR overrides ~/.local/share/kun-stack/jdks for isolated verification.
 # Other repository toolchains are resolved by the repository's Gradle resolver.
 set -euo pipefail
+
+is_jdk17_home() {
+    local home=${1:-}
+    [[ -n "$home" && -x "$home/bin/java" && -x "$home/bin/javac" ]] || return 1
+    local ver
+    ver=$("$home/bin/javac" -version 2>&1 || true)
+    [[ "$ver" =~ ^javac[[:space:]]+17($|[.+-]) ]]
+}
+
+find_existing_jdk17() {
+    if [[ -n "${JAVA_HOME:-}" ]] && is_jdk17_home "$JAVA_HOME"; then
+        printf '%s\n' "$JAVA_HOME"
+        return 0
+    fi
+    if command -v java >/dev/null 2>&1; then
+        local home
+        home=$(java -XshowSettings:properties -version 2>&1 | awk '!found && /^[[:space:]]*java\.home = / { sub(/^[[:space:]]*java\.home = /, ""); print; found=1 }' || true)
+        if is_jdk17_home "$home"; then
+            printf '%s\n' "$home"
+            return 0
+        fi
+    fi
+    return 1
+}
+
+if existing_jdk=$(find_existing_jdk17); then
+    [[ ${1:-} != -- ]] || shift
+    if [[ $# == 0 ]]; then
+        printf '%s\n' "$existing_jdk"
+    else
+        JAVA_HOME="$existing_jdk" PATH="$existing_jdk/bin:$PATH" exec "$@"
+    fi
+    exit 0
+fi
+
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || {
-    echo 'This bootstrap supports Linux x64; use a supported standard JDK manager elsewhere.' >&2
+    echo 'No JDK 17 found via JAVA_HOME or PATH; automatic bootstrap supports Linux x64 only.' >&2
     exit 1
 }
 version='jdk-17.0.21.1+2'

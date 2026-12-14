@@ -31,7 +31,7 @@ jobs:
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/.cache/cartavelio-xml2tex/deps
-          key: xml2tex-deps-xsltutil-7879b307-mml2tex-f81b3e7f-mmlnorm-bdd502df
+          key: xml2tex-deps-v2-xsltutil-7879b307-mml2tex-f81b3e7f-mmlnorm-bdd502df
       - name: Compile, lint, analyze and run XProc 3 tests
         working-directory: tests/jvm
         run: ./gradlew check --no-daemon -Pxml2texEvidenceDir="$RUNNER_TEMP/xml2tex-xproc3-evidence"

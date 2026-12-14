@@ -104,23 +104,11 @@
     </p:with-input>
     <p:when test="exists(//xml2tex:import)">
       <p:output port="result" primary="true">
-        <p:pipe step="recurse" port="result"/>
+        <p:pipe step="dedupe-named-templates" port="result"/>
       </p:output>
       <p:output port="report" primary="false" sequence="true">
         <p:pipe step="import-errors" port="result"/>
-        <p:pipe step="recurse" port="report"/>
       </p:output>
-
-      <p:variable name="this-round-uris" as="xs:string*"
-        select="distinct-values((
-          $next-visited,
-          for $imp in //xml2tex:import
-          return let $href := string($imp/@href),
-                     $base := (string(base-uri($imp))[normalize-space()], $root-base-uri)[1]
-                 return replace(if (normalize-space($base) ne '') then string(resolve-uri($href, $base)) else $href, '^file:/+', 'file:///')
-        ))">
-        <p:pipe step="initial-config" port="result"/>
-      </p:variable>
 
       <p:viewport name="expand-imports" match="xml2tex:import">
         <p:variable name="import-href" as="xs:string" select="string(/xml2tex:import/@href)"/>
@@ -131,8 +119,10 @@
 
         <p:choose>
           <p:when test="$resolved-uri = $next-visited">
+            <p:output port="result" primary="true" sequence="true"/>
             <p:choose>
               <p:when test="$fail-on-error = ('yes', 'true')">
+                <p:output port="result" primary="true" sequence="true"/>
                 <p:error code="xml2tex:circular-import">
                   <p:with-input>
                     <p:inline>
@@ -144,6 +134,7 @@
                 </p:error>
               </p:when>
               <p:otherwise>
+                <p:output port="result" primary="true" sequence="true"/>
                 <p:identity>
                   <p:with-input>
                     <p:inline>
@@ -157,13 +148,17 @@
             </p:choose>
           </p:when>
           <p:otherwise>
-            <p:try>
+            <p:output port="result" primary="true" sequence="true"/>
+            <p:try name="try-load-import">
+              <p:output port="result" primary="true"/>
               <p:load href="{$resolved-uri}"/>
               <p:add-attribute match="/*" attribute-name="xml:base"
                 attribute-value="{(string(base-uri(/*))[normalize-space()], $resolved-uri)[1]}"/>
               <p:catch name="catch-import">
+                <p:output port="result" primary="true"/>
                 <p:choose>
                   <p:when test="$fail-on-error = ('yes', 'true')">
+                    <p:output port="result" primary="true"/>
                     <p:error code="xml2tex:load-config-error">
                       <p:with-input>
                         <p:pipe step="catch-import" port="error"/>
@@ -171,6 +166,7 @@
                     </p:error>
                   </p:when>
                   <p:otherwise>
+                    <p:output port="result" primary="true"/>
                     <p:identity>
                       <p:with-input>
                         <p:pipe step="catch-import" port="error"/>
@@ -180,6 +176,30 @@
                 </p:choose>
               </p:catch>
             </p:try>
+
+            <p:choose>
+              <p:when test="exists(/c:errors)">
+                <p:output port="result" primary="true" sequence="true"/>
+                <p:identity/>
+              </p:when>
+              <p:otherwise>
+                <p:output port="result" primary="true" sequence="true"/>
+                <xml2tex:load-config name="recurse-import"
+                  fail-on-error="{$fail-on-error}"
+                  collect-all-xsl="{$collect-all-xsl}">
+                  <p:with-input port="source">
+                    <p:pipe step="try-load-import" port="result"/>
+                  </p:with-input>
+                  <p:with-option name="visited-uris" select="distinct-values(($next-visited, $resolved-uri))"/>
+                </xml2tex:load-config>
+                <p:identity>
+                  <p:with-input>
+                    <p:pipe step="recurse-import" port="result"/>
+                    <p:pipe step="recurse-import" port="report"/>
+                  </p:with-input>
+                </p:identity>
+              </p:otherwise>
+            </p:choose>
           </p:otherwise>
         </p:choose>
       </p:viewport>
@@ -229,12 +249,19 @@
                                         xml2tex:import-elements('xsl:template', 'match', $root, $imports, $collect-all-xsl),
                                         xml2tex:import-elements('xsl:function', 'name', $root, $imports, $collect-all-xsl)"/>
 
-                  <xsl:for-each select="$imports/xsl:import, xsl:import,
-                                        $imports/xml2tex:import, xml2tex:import">
-                    <xsl:copy>
-                      <xsl:attribute name="href" select="resolve-uri(@href, base-uri())"/>
-                      <xsl:copy-of select="@* except @href, node()"/>
-                    </xsl:copy>
+                  <xsl:variable name="all-xsl-imports" as="element(xsl:import)*">
+                    <xsl:for-each select="$imports/xsl:import, xsl:import">
+                      <xsl:copy>
+                        <xsl:attribute name="href" select="resolve-uri(@href, base-uri())"/>
+                        <xsl:copy-of select="@* except @href, node()"/>
+                      </xsl:copy>
+                    </xsl:for-each>
+                  </xsl:variable>
+                  <xsl:for-each select="$all-xsl-imports">
+                    <xsl:variable name="pos" select="position()"/>
+                    <xsl:if test="not(@href = $all-xsl-imports[position() lt $pos]/@href)">
+                      <xsl:copy-of select="."/>
+                    </xsl:if>
                   </xsl:for-each>
 
                   <xsl:variable name="all-ns" select="($imports/xml2tex:ns, xml2tex:ns)" as="element(xml2tex:ns)*"/>
@@ -317,13 +344,10 @@
                                                  return preceding-sibling::xsl:param[@name eq $name]]"/>
 
       <!-- Prevent duplicate named templates -->
-      <p:delete match="/xml2tex:set/xsl:template[@name]
-                                                [for $name in @name
-                                                 return preceding-sibling::xsl:template[@name][@name eq $name]]"/>
-
-      <xml2tex:load-config name="recurse" fail-on-error="{$fail-on-error}" collect-all-xsl="{$collect-all-xsl}">
-        <p:with-option name="visited-uris" select="$this-round-uris"/>
-      </xml2tex:load-config>
+      <p:delete name="dedupe-named-templates"
+        match="/xml2tex:set/xsl:template[@name]
+                                        [for $name in @name
+                                         return preceding-sibling::xsl:template[@name][@name eq $name]]"/>
     </p:when>
     <p:otherwise>
       <p:output port="result" primary="true"/>

@@ -5,8 +5,9 @@ Kotlin/JVM verification harness for the maintained XProc 3.0 XML2TeX entry
 
 ## Toolchain and Pinned Dependencies
 
-- JVM target: Eclipse Temurin JDK 17 (`./scripts/with-jdk.sh` bootstraps a
-  checksum-verified JDK 17 on Linux x64 when `java` is not on `PATH`).
+- JVM target: JDK 17 (`./scripts/with-jdk.sh` reuses an existing JDK 17 from `JAVA_HOME`
+  or `PATH`, and bootstraps a checksum-verified Temurin JDK 17 on Linux x64 when none is
+  available).
 - Gradle wrapper: 8.13 (checked-in SHA-256 distribution pin).
 - Kotlin compiler: 2.3.21 (`languageVersion` / `apiVersion` 2.1, `allWarningsAsErrors = true`).
 - Formatting and static analysis: ktlint plugin 12.2.0 / engine 1.5.0, detekt 2.0.0-alpha.3.

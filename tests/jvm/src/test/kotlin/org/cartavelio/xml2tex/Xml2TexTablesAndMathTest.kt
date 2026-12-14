@@ -1,5 +1,7 @@
 package org.cartavelio.xml2tex
 
+import net.sf.saxon.s9api.QName
+import net.sf.saxon.s9api.XdmAtomicValue
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContains
 import kotlin.test.assertFalse
@@ -258,6 +260,67 @@ class Xml2TexTablesAndMathTest {
         assertContains(result.tex, "\\frac{1}{2}")
         val normalizedXml = assertNotNull(result.xmlWithNormalizedEquations)
         assertTrue(normalizedXml.contains("mfrac"))
+    }
+
+    @Test
+    fun forwardsPathsAndParameterMapToMathMlPreprocessMode() {
+        val dir = env.caseDir("mathml-preprocess-params")
+        val s9y1 = dir.resolve("s9y1")
+        env.writeXml(
+            s9y1,
+            "mml-normalize/mml-normalize.xsl",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+              xmlns:mml="http://www.w3.org/1998/Math/MathML" version="2.0">
+              <xsl:import href="http://transpect.io/mml-normalize/xsl/mml-normalize.xsl"/>
+              <xsl:param name="paths-marker" select="'UNSET-PATHS'"/>
+              <xsl:param name="map-marker" select="'UNSET-MAP'"/>
+              <xsl:template match="mml:mi[. eq 'x']" mode="mml2tex-preprocess">
+                <mml:mi><xsl:value-of select="concat(${'$'}paths-marker, '_', ${'$'}map-marker)"/></mml:mi>
+              </xsl:template>
+            </xsl:stylesheet>
+            """,
+        )
+        val conf = minimalTableConf(dir, "conf.xml", "tabular")
+        val source =
+            env.writeXml(
+                dir,
+                "input.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <hub xmlns="http://docbook.org/ns/docbook" xmlns:mml="http://www.w3.org/1998/Math/MathML">
+                  <para><mml:math><mml:mi>x</mml:mi></mml:math></para>
+                </hub>
+                """,
+            )
+        val paths =
+            env.writeXml(
+                dir,
+                "paths.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <c:param-set xmlns:c="http://www.w3.org/ns/xproc-step">
+                  <c:param name="s9y1-path" value="${s9y1.toUri()}"/>
+                  <c:param name="paths-marker" value="PATHVAL"/>
+                </c:param-set>
+                """,
+            )
+
+        val result =
+            env.runner.convert(
+                Xml2TexRequest(
+                    source = source,
+                    conf = conf,
+                    paths = paths,
+                    options = mapOf("preprocessing" to "yes", "only-tex-body" to "yes"),
+                    parameters = mapOf(QName("map-marker") to XdmAtomicValue("MAPVAL")),
+                ),
+            )
+        val normalizedXml = assertNotNull(result.xmlWithNormalizedEquations)
+        assertContains(normalizedXml, "PATHVAL_MAPVAL")
+        assertFalse(normalizedXml.contains("UNSET-PATHS"))
+        assertFalse(normalizedXml.contains("UNSET-MAP"))
     }
 
     private fun assertEqualsOneTabularx(tex: String) {

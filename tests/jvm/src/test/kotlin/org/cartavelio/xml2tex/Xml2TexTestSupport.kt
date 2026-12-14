@@ -2,7 +2,9 @@ package org.cartavelio.xml2tex
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Comparator
 import kotlin.io.path.createDirectories
+import kotlin.io.path.exists
 import kotlin.io.path.writeText
 
 class Xml2TexTestSupport private constructor(
@@ -11,7 +13,21 @@ class Xml2TexTestSupport private constructor(
     val deps: ResolvedDependencies,
     val runner: Xml2TexRunner,
 ) {
-    fun caseDir(name: String): Path = workDir.resolve("cases").resolve(name).createDirectories()
+    fun caseDir(name: String): Path {
+        val dir = workDir.resolve("cases").resolve(name)
+        if (dir.exists()) {
+            Files.walk(dir).use { stream ->
+                stream
+                    .sorted(Comparator.reverseOrder())
+                    .forEach { path ->
+                        if (path.exists()) {
+                            Files.delete(path)
+                        }
+                    }
+            }
+        }
+        return dir.createDirectories()
+    }
 
     fun writeXml(
         dir: Path,

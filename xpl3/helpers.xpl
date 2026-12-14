@@ -572,7 +572,11 @@
           <p:with-input port="stylesheet">
             <p:pipe step="load-preprocess-mml-xsl" port="result"/>
           </p:with-input>
+          <p:with-input port="paths">
+            <p:pipe step="mml2tex" port="paths"/>
+          </p:with-input>
           <p:with-option name="mode" select="QName('', 'mml2tex-preprocess')"/>
+          <p:with-option name="parameters" select="$merged-params"/>
         </xml2tex:xslt-mode>
       </p:when>
       <p:otherwise>

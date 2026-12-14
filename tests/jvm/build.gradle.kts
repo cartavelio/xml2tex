@@ -45,11 +45,11 @@ val cachedSaxonJar = engineCacheDir.resolve("saxon-he-12.10-9e8f8d57.jar")
 val cachedCalabashJar = engineCacheDir.resolve("xmlcalabash-3.0.54-9e6b96ea.jar")
 
 val explicitSaxonJar: String? =
-    providers.gradleProperty("saxonHeJar").orNull
+    providers.gradleProperty("saxonHeJar").orNull?.takeIf { it.isNotBlank() }
         ?: System.getenv("XML2TEX_SAXON_HE_JAR")?.takeIf { it.isNotBlank() }
 
 val explicitCalabashJar: String? =
-    providers.gradleProperty("xmlCalabashJar").orNull
+    providers.gradleProperty("xmlCalabashJar").orNull?.takeIf { it.isNotBlank() }
         ?: System.getenv("XML2TEX_CALABASH_JAR")?.takeIf { it.isNotBlank() }
 
 val effectiveSaxonJar: File =
@@ -59,7 +59,15 @@ val effectiveCalabashJar: File =
     explicitCalabashJar?.let { file(it) } ?: cachedCalabashJar
 
 val prepareMaintainedEngines by tasks.registering(Exec::class) {
-    onlyIf { !effectiveSaxonJar.isFile || !effectiveCalabashJar.isFile }
+    onlyIf {
+        val explicitOverridesPresent =
+            (explicitSaxonJar == null || effectiveSaxonJar.isFile) &&
+                (explicitCalabashJar == null || effectiveCalabashJar.isFile)
+        val needsCachedJar =
+            (explicitSaxonJar == null && !cachedSaxonJar.isFile) ||
+                (explicitCalabashJar == null && !cachedCalabashJar.isFile)
+        explicitOverridesPresent && needsCachedJar
+    }
     commandLine("bash", rootDir.resolve("scripts/prepare-engines.sh").absolutePath)
     environment("XML2TEX_ENGINE_CACHE", engineCacheDir.absolutePath)
 }

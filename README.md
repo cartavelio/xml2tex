@@ -2,48 +2,42 @@
 
 A library for converting arbitrary XML to TeX.
 
-## setup and run xml2tex
+## Setup and Run (XML Calabash 3 and Saxon HE)
 
-xml2tex is not a standalone tool but an XProc library which also depends on other modules.
-So you need a little setup to run it. First start with creating a project directory and 
-cloning the modules from GitHub:
+The maintained XProc 3.0 entry lives under `xpl3/` and resolves through the XML catalog (`xmlcatalog/catalog.xml`):
 
-```
-$ mkdir asyoulike && cd asyoulike
-$ git clone --recursive -b saxon98 https://github.com/transpect/calabash-frontend.git calabash
-$ git clone https://github.com/transpect/mml2tex.git
-$ git clone https://github.com/transpect/cascade.git
-$ git clone https://github.com/transpect/mml-normalize.git
-$ git clone https://github.com/transpect/xproc-util.git
-$ git clone https://github.com/transpect/xslt-util.git
-$ git clone https://github.com/transpect/xml2tex.git
-```
+* `http://transpect.io/xml2tex/xpl3/xml2tex.xpl` (`xml2tex:convert`): Main Hub/XML-to-TeX pipeline.
+* `http://transpect.io/xml2tex/xpl3/load-config.xpl` (`xml2tex:load-config`): Recursive configuration importer and merger with base URI preservation, charmap override handling, `collect-all-xsl`, and circular-import detection.
+* `http://transpect.io/xml2tex/xpl3/helpers.xpl`: Reusable XProc 3.0 steps (`xml2tex:load-cascaded`, `xml2tex:xslt-mode`, `xml2tex:normalize-calstables`, `xml2tex:resolve-nested-calstables`, `xml2tex:mml2tex`, `xml2tex:store-debug`, `xml2tex:progress-msg`).
 
-Now we add an XML catalog to resolve the import URIs of the XProc modules.
+### Required Catalog Dependencies
+
+The XProc 3.0 entry requires only XSLT/XML catalog mappings for `xml2tex`, `xslt-util` (including `functx`), `mml2tex`, and `mml-normalize`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
 <catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+  <nextCatalog catalog="../xml2tex/xmlcatalog/catalog.xml"/>
+  <nextCatalog catalog="../xslt-util/xmlcatalog/catalog.xml"/>
   <nextCatalog catalog="../mml2tex/xmlcatalog/catalog.xml"/>
   <nextCatalog catalog="../mml-normalize/xmlcatalog/catalog.xml"/>
-  <nextCatalog catalog="../xproc-util/xmlcatalog/catalog.xml"/>
-  <nextCatalog catalog="../xslt-util/xmlcatalog/catalog.xml"/>  
-  <nextCatalog catalog="../xml2tex/xmlcatalog/catalog.xml"/>
-  <nextCatalog catalog="../cascade/xmlcatalog/catalog.xml"/>
 </catalog>
 ```
 
-Store this XML catalog file to `xmlcatalog/catalog.xml`.
+### Ports and Options
 
-Now you just have to run calabash.
+* Inputs: `source` (primary XML/Hub document), `conf` (XML2TeX configuration), `paths` (`c:param-set` with cascade paths `s9y1-path`..`s9y9-path` and XSLT parameters, including QName parameters), `html2calstable-xslt` (optional HTML-to-CALS override stylesheet), `additional-source` (supplementary XML documents exposed via `collection()` in mode `xml2tex`).
+* Outputs: `result` (primary UTF-8 `text/plain` TeX output), `xml-with-normalized-equations`, `generated-xsl`, and `report` (RelaxNG schema warnings and recovered error reports).
+* Options: `parameters` (`map(xs:QName, item()*)` merged over `paths`), `debug`, `debug-dir-uri`, `status-dir-uri`, `fail-on-error`, `preprocessing`, `table-model` (`tabular`, `tabularx`, `htmltabs`), `table-grid`, `no-table-grid-att`, `no-table-grid-style`, `nested-tables`, `prefix`, `texmap-uri`, `texmap-upgreek-uri`, `only-tex-body`, `set-math-style`, `always-use-left-right`, `collect-all-xsl`, and `xslt-version`.
 
+### Running the XProc 3.0 Verification Suite
+
+The Kotlin/JVM test suite under [`tests/jvm`](tests/jvm/README.md) exercises the XProc 3.0 entry on JDK 17 with the maintained Cartavelio XML Calabash 3 and Saxon HE 12.10 path:
+
+```sh
+cd tests/jvm
+./scripts/with-jdk.sh -- ./gradlew check --no-daemon
 ```
-$ calabash/calabash.sh -i source=xml2tex/example/example.xml -i conf=xml2tex/example/conf-hubcssa.xml xml2tex/xpl/xml2tex.xpl
-```
-
-Alternatively, you can download a [release of docx2tex](https://github.com/transpect/docx2tex/releases) that uses this xml2tex library,
-or you can clone docx2tex recursively for the most current libraries.
-There, all the repos listed above are already included as submodules, and the XML Catalog is also present.
 
 ## Configuration
 
@@ -345,7 +339,7 @@ or make use of variables.
 The configuration is converted to XSLT and then applied at the input. If something
 in your configuration is wrong, the stylesheet propably won't compile. In this case
 you should set the `debug` option to `yes` and investigate the generated stylesheet in
-`{debug-dir-uri}/xm2tex/xml2tex01.config.xsl`.
+`{debug-dir-uri}/xml2tex/08.config.xsl`.
 
 ## MathML
 
@@ -373,30 +367,3 @@ There are config options to allow a minimal set of customization:
 * With `table-col-declaration` you can specify a custom column declaration for all table columns.
 * `table-first-col-declaration` affects the first table column and takes precedence over `table-col-declaration`.
 * `table-last-col-declaration` applies to the last table column and is preferred over `table-col-declaration`.
-
-## XProc 3.0 Entry (XML Calabash 3 and Saxon HE)
-
-The maintained XProc 3.0 orchestration lives under `xpl3/` and resolves through the existing XML catalog (`xmlcatalog/catalog.xml`):
-
-* `http://transpect.io/xml2tex/xpl3/xml2tex.xpl` (`xml2tex:convert`): Main Hub/XML-to-TeX pipeline.
-* `http://transpect.io/xml2tex/xpl3/load-config.xpl` (`xml2tex:load-config`): Recursive configuration importer and merger with base URI preservation, charmap override handling, `collect-all-xsl`, and circular-import detection.
-* `http://transpect.io/xml2tex/xpl3/helpers.xpl`: Reusable XProc 3.0 steps (`xml2tex:load-cascaded`, `xml2tex:xslt-mode`, `xml2tex:normalize-calstables`, `xml2tex:resolve-nested-calstables`, `xml2tex:mml2tex`, `xml2tex:store-debug`, `xml2tex:progress-msg`).
-
-### Ports and Options
-
-* Inputs: `source` (primary XML/Hub document), `conf` (XML2TeX configuration), `paths` (`c:param-set` with cascade paths `s9y1-path`..`s9y9-path` and XSLT parameters, including QName parameters), `html2calstable-xslt` (optional HTML-to-CALS override stylesheet), `additional-source` (supplementary XML documents exposed via `collection()` in mode `xml2tex`).
-* Outputs: `result` (primary UTF-8 `text/plain` TeX output), `xml-with-normalized-equations`, `generated-xsl`, and `report` (RelaxNG schema warnings and recovered error reports).
-* Options: `parameters` (`map(xs:QName, item()*)` merged over `paths`), `debug`, `debug-dir-uri`, `status-dir-uri`, `fail-on-error`, `preprocessing`, `table-model` (`tabular`, `tabularx`, `htmltabs`), `table-grid`, `no-table-grid-att`, `no-table-grid-style`, `nested-tables`, `prefix`, `texmap-uri`, `texmap-upgreek-uri`, `only-tex-body`, `set-math-style`, `always-use-left-right`, `collect-all-xsl`, `xslt-version`, and `store-additional-outputs`.
-
-### Required Catalog Dependencies
-
-The XProc 3.0 entry requires only XSLT/XML catalog mappings for `xml2tex`, `xslt-util` (including `functx`), `mml2tex`, and `mml-normalize`. Legacy XProc 1.0 libraries (`xproc-util`, `cascade`, and Calabash 1.x extensions) are not imported.
-
-### Running the XProc 3.0 Verification Suite
-
-The Kotlin/JVM test suite under [`tests/jvm`](tests/jvm/README.md) exercises the XProc 3.0 entry on Eclipse Temurin JDK 17 with the maintained Cartavelio XML Calabash 3 and Saxon HE 12.10 path:
-
-```sh
-cd tests/jvm
-./scripts/with-jdk.sh -- ./gradlew check --no-daemon
-```

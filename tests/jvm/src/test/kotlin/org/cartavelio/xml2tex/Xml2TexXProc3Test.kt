@@ -1,5 +1,6 @@
 package org.cartavelio.xml2tex
 
+import com.xmlcalabash.exceptions.XProcException
 import net.sf.saxon.s9api.QName
 import net.sf.saxon.s9api.XdmAtomicValue
 import org.junit.jupiter.api.Test
@@ -7,6 +8,7 @@ import kotlin.io.path.exists
 import kotlin.io.path.readText
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -257,6 +259,86 @@ class Xml2TexXProc3Test {
         assertContains(svgPath.readText(), "<svg:rect")
 
         assertDebugAndStatusArtifacts(debugDir, statusDir)
+    }
+
+    @Test
+    fun loadsAcyclicDiamondConfigImportsWithoutFalseCycleError() {
+        val dir = env.caseDir("diamond-config")
+        val (source, outerConf) = Xml2TexFixtures.writeDiamondConfigFixtures(env, dir)
+
+        val result =
+            env.runner.convert(
+                Xml2TexRequest(
+                    source = source,
+                    conf = outerConf,
+                    options = mapOf("fail-on-error" to "yes", "only-tex-body" to "yes"),
+                ),
+            )
+
+        assertTrue(result.reports.isEmpty(), "Expected no error reports for diamond import: ${result.reports}")
+        assertTrue(
+            result.messages.none { it.contains("imported more than once") },
+            "Unexpected duplicate import warning: ${result.messages}",
+        )
+        assertContains(result.tex, "\\section{Diamond Title}")
+        assertContains(result.tex, "\\emph{DIAMOND-SHARED:Shared}\\ldots{}")
+    }
+
+    @Test
+    fun storesSidecarOutputsWithoutConcatenatingIntoPrimaryTex() {
+        val dir = env.caseDir("sidecar-non-concat")
+        val bibPath = dir.resolve("sidecar.bib")
+        val svgPath = dir.resolve("sidecar.svg")
+        val conf =
+            env.writeXml(
+                dir,
+                "conf.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <set xmlns="http://transpect.io/xml2tex">
+                  <ns prefix="dbk" uri="http://docbook.org/ns/docbook"/>
+                  <ns prefix="svg" uri="http://www.w3.org/2000/svg"/>
+                  <template context="dbk:para"><rule break-after="1"><text/></rule></template>
+                  <template context="dbk:bibliography">
+                    <rule name="bibliography" type="cmd"><param>sidecar</param></rule>
+                    <file href="${bibPath.toUri()}" method="text" encoding="utf-8"/>
+                  </template>
+                  <template context="svg:svg">
+                    <rule name="includegraphics" type="cmd"><param>sidecar.svg</param></rule>
+                    <file href="${svgPath.toUri()}" method="xml" encoding="utf-8"/>
+                  </template>
+                </set>
+                """,
+            )
+        val source =
+            env.writeXml(
+                dir,
+                "input.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <hub xmlns="http://docbook.org/ns/docbook" xmlns:svg="http://www.w3.org/2000/svg">
+                  <para>PrimaryOnly</para>
+                  <bibliography>SIDECAR-BIB-SENTINEL</bibliography>
+                  <svg:svg><svg:text>SIDECAR-SVG-SENTINEL</svg:text></svg:svg>
+                </hub>
+                """,
+            )
+
+        val result =
+            env.runner.convert(Xml2TexRequest(source = source, conf = conf, options = mapOf("only-tex-body" to "yes")))
+        assertContains(result.tex, "PrimaryOnly")
+        assertContains(result.tex, "\\bibliography{sidecar}")
+        assertContains(result.tex, "\\includegraphics{sidecar.svg}")
+        assertFalse(result.tex.contains("SIDECAR-BIB-SENTINEL"))
+        assertFalse(result.tex.contains("SIDECAR-SVG-SENTINEL"))
+        assertTrue(bibPath.exists() && bibPath.readText().contains("SIDECAR-BIB-SENTINEL"))
+        assertTrue(svgPath.exists() && svgPath.readText().contains("SIDECAR-SVG-SENTINEL"))
+
+        assertFailsWith<XProcException> {
+            env.runner.convert(
+                Xml2TexRequest(source = source, conf = conf, options = mapOf("store-additional-outputs" to "no")),
+            )
+        }
     }
 
     private fun writeQNameParamConfig(

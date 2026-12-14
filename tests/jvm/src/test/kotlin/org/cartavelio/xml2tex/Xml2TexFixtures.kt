@@ -294,6 +294,94 @@ object Xml2TexFixtures {
             )
         return source to conf
     }
+
+    fun writeDiamondConfigFixtures(
+        env: Xml2TexTestSupport,
+        dir: Path,
+    ): Pair<Path, Path> {
+        writeDiamondCommonAndMidConfigs(env, dir)
+        val outerConf =
+            env.writeXml(
+                dir,
+                "outer/outer.conf.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <set xmlns="http://transpect.io/xml2tex"
+                     xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                     xmlns:demo="http://example.org/diamond">
+                  <import href="../mid/mid.conf.xml"/>
+                  <import href="../common/common.conf.xml"/>
+                  <template context="dbk:emphasis">
+                    <rule name="emph" type="cmd">
+                      <param>
+                        <xsl:value-of select="concat(demo:shared-tag(), ':')"/>
+                        <xsl:apply-templates mode="xml2tex"/>
+                      </param>
+                    </rule>
+                  </template>
+                </set>
+                """,
+            )
+        val source =
+            env.writeXml(
+                dir,
+                "input.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <hub xmlns="http://docbook.org/ns/docbook">
+                  <title>Diamond Title</title>
+                  <para><emphasis>Shared</emphasis>&#x2026;</para>
+                </hub>
+                """,
+            )
+        return source to outerConf
+    }
+
+    private fun writeDiamondCommonAndMidConfigs(
+        env: Xml2TexTestSupport,
+        dir: Path,
+    ) {
+        env.writeXml(
+            dir,
+            "common/shared.xsl",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <xsl:stylesheet xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+              xmlns:demo="http://example.org/diamond" version="2.0">
+              <xsl:function name="demo:shared-tag">
+                <xsl:sequence select="'DIAMOND-SHARED'"/>
+              </xsl:function>
+            </xsl:stylesheet>
+            """,
+        )
+        env.writeXml(
+            dir,
+            "common/common.conf.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <set xmlns="http://transpect.io/xml2tex"
+                 xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
+                 xmlns:demo="http://example.org/diamond">
+              <xsl:import href="shared.xsl"/>
+              <ns prefix="dbk" uri="http://docbook.org/ns/docbook"/>
+              <ns prefix="demo" uri="http://example.org/diamond"/>
+              <template context="dbk:para"><rule><text/></rule></template>
+              <charmap><char character="&#x2026;" string="\ldots{}"/></charmap>
+            </set>
+            """,
+        )
+        env.writeXml(
+            dir,
+            "mid/mid.conf.xml",
+            """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <set xmlns="http://transpect.io/xml2tex">
+              <import href="../common/common.conf.xml"/>
+              <template context="dbk:title"><rule name="section" type="cmd"><param/></rule></template>
+            </set>
+            """,
+        )
+    }
 }
 
 data class CascadeFixturePaths(
