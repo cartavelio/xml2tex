@@ -254,7 +254,10 @@ class Xml2TexXProc3Test {
         assertFalse(result.tex.contains("@book{k1"), "Sidecar file body must be stripped from main TeX")
 
         assertTrue(bibPath.exists(), "Expected text sidecar file at $bibPath")
-        assertContains(bibPath.readText(), "@book\\{k1")
+        val bibText = bibPath.readText()
+        assertContains(bibText, "@book\\{k1")
+        assertFalse(bibText.contains("<c:data"), "Text sidecar must not be wrapped in XML c:data: $bibText")
+        assertFalse(bibText.startsWith("<?xml"), "Text sidecar must be serialized as plain text: $bibText")
         assertTrue(svgPath.exists(), "Expected XML sidecar file at $svgPath")
         assertContains(svgPath.readText(), "<svg:rect")
 
@@ -331,7 +334,11 @@ class Xml2TexXProc3Test {
         assertContains(result.tex, "\\includegraphics{sidecar.svg}")
         assertFalse(result.tex.contains("SIDECAR-BIB-SENTINEL"))
         assertFalse(result.tex.contains("SIDECAR-SVG-SENTINEL"))
-        assertTrue(bibPath.exists() && bibPath.readText().contains("SIDECAR-BIB-SENTINEL"))
+        assertTrue(bibPath.exists(), "Expected text sidecar file at $bibPath")
+        val bibText = bibPath.readText()
+        assertContains(bibText, "SIDECAR-BIB-SENTINEL")
+        assertFalse(bibText.contains("<c:data"), "Text sidecar must not be wrapped in XML c:data: $bibText")
+        assertFalse(bibText.startsWith("<?xml"), "Text sidecar must be serialized as plain text: $bibText")
         assertTrue(svgPath.exists() && svgPath.readText().contains("SIDECAR-SVG-SENTINEL"))
 
         assertFailsWith<XProcException> {

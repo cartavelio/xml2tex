@@ -623,6 +623,9 @@
     <p:variable name="file-method" as="xs:string" select="(string(/c:data/@method)[normalize-space()], 'text')[1]"/>
     <p:variable name="file-encoding" as="xs:string" select="(string(/c:data/@encoding)[normalize-space()], 'utf-8')[1]"/>
 
+    <!-- Clear upstream XSLT serialization document property so p:store respects $file-method and $file-encoding -->
+    <p:set-properties properties="map { 'serialization': map {} }"/>
+
     <p:choose>
       <p:when test="$file-method = ('xml', 'html', 'xhtml')">
         <p:unwrap match="c:data"/>

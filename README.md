@@ -347,7 +347,7 @@ Equations specified in MathML syntax are automatically converted with the module
 
 ## Tables
 
-CALS tables are converted automatically converted to tabular tables. A XSLT stylesheet which converts also HTML tables is considered for a later release.
+CALS tables are converted automatically to tabular tables, and HTML tables are converted to CALS tables beforehand (using `xslt-util`'s `html2calstable.xsl` or the optional `html2calstable-xslt` override port).
 
 There are config options to allow a minimal set of customization:
 
@@ -362,7 +362,7 @@ There are config options to allow a minimal set of customization:
 </set>
 ```
 
-* Permitted values for `table-model` are `tabular` and `tabularx`.
+* Permitted values for `table-model` are `tabular`, `tabularx`, and `htmltabs`.
 * Choose `yes` or `no` for `table-grid` to select whether table grid lines should be rendered or not.
 * With `table-col-declaration` you can specify a custom column declaration for all table columns.
 * `table-first-col-declaration` affects the first table column and takes precedence over `table-col-declaration`.
