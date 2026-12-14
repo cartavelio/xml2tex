@@ -56,17 +56,47 @@ download_and_verify() {
   fi
 }
 
+write_git_shim() {
+  local bin_dir=$1
+  local rev=$2
+  mkdir -p "${bin_dir}"
+  cat >"${bin_dir}/git" <<EOF
+#!/usr/bin/env bash
+set -euo pipefail
+case "\$*" in
+  "rev-parse --short HEAD")
+    printf '%s\n' "${rev:0:8}"
+    ;;
+  "rev-parse --abbrev-ref HEAD")
+    printf '%s\n' "HEAD"
+    ;;
+  "rev-parse HEAD")
+    printf '%s\n' "${rev}"
+    ;;
+  *)
+    echo "Unexpected git invocation during tarball build: \$*" >&2
+    exit 1
+    ;;
+esac
+EOF
+  chmod +x "${bin_dir}/git"
+}
+
 if [[ ! -f "${SAXON_JAR}" ]]; then
   download_and_verify \
     "https://codeload.github.com/cartavelio/saxonmirrorhe/tar.gz/${SAXON_REV}" \
     "${WORK_DIR}/saxonmirrorhe.tar.gz" \
     "${SAXON_SHA256}"
   tar -xzf "${WORK_DIR}/saxonmirrorhe.tar.gz" -C "${WORK_DIR}"
-  mkdir -p "${WORK_DIR}/fake-bin"
-  ln -sf "$(command -v false)" "${WORK_DIR}/fake-bin/dotnet"
+  write_git_shim "${WORK_DIR}/saxon-bin" "${SAXON_REV}"
+  cat >"${WORK_DIR}/saxon-bin/dotnet" <<'EOF'
+#!/usr/bin/env bash
+exit 1
+EOF
+  chmod +x "${WORK_DIR}/saxon-bin/dotnet"
   (
     cd "${WORK_DIR}/saxonmirrorhe-${SAXON_REV}"
-    PATH="${WORK_DIR}/fake-bin:${PATH}" "${SCRIPT_DIR}/with-jdk.sh" -- \
+    PATH="${WORK_DIR}/saxon-bin:${PATH}" "${SCRIPT_DIR}/with-jdk.sh" -- \
       ./gradlew --no-daemon --configure-on-demand --console=plain :java:he:editionDownloadJar
   )
   cp "${WORK_DIR}/saxonmirrorhe-${SAXON_REV}/java/he/build/libs/download/saxon-he-12.10.jar" "${SAXON_JAR}.tmp"
@@ -79,9 +109,10 @@ if [[ ! -f "${CALABASH_JAR}" ]]; then
     "${WORK_DIR}/xmlcalabash3.tar.gz" \
     "${CALABASH_SHA256}"
   tar -xzf "${WORK_DIR}/xmlcalabash3.tar.gz" -C "${WORK_DIR}"
+  write_git_shim "${WORK_DIR}/calabash-bin" "${CALABASH_REV}"
   (
     cd "${WORK_DIR}/xmlcalabash3-${CALABASH_REV}"
-    "${SCRIPT_DIR}/with-jdk.sh" -- \
+    PATH="${WORK_DIR}/calabash-bin:${PATH}" "${SCRIPT_DIR}/with-jdk.sh" -- \
       ./gradlew --no-daemon --console=plain :xmlcalabash:jar
   )
   cp "${WORK_DIR}/xmlcalabash3-${CALABASH_REV}/xmlcalabash/build/libs/xmlcalabash-3.0.54.jar" "${CALABASH_JAR}.tmp"
