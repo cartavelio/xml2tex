@@ -373,3 +373,30 @@ There are config options to allow a minimal set of customization:
 * With `table-col-declaration` you can specify a custom column declaration for all table columns.
 * `table-first-col-declaration` affects the first table column and takes precedence over `table-col-declaration`.
 * `table-last-col-declaration` applies to the last table column and is preferred over `table-col-declaration`.
+
+## XProc 3.0 Entry (XML Calabash 3 and Saxon HE)
+
+The maintained XProc 3.0 orchestration lives under `xpl3/` and resolves through the existing XML catalog (`xmlcatalog/catalog.xml`):
+
+* `http://transpect.io/xml2tex/xpl3/xml2tex.xpl` (`xml2tex:convert`): Main Hub/XML-to-TeX pipeline.
+* `http://transpect.io/xml2tex/xpl3/load-config.xpl` (`xml2tex:load-config`): Recursive configuration importer and merger with base URI preservation, charmap override handling, `collect-all-xsl`, and circular-import detection.
+* `http://transpect.io/xml2tex/xpl3/helpers.xpl`: Reusable XProc 3.0 steps (`xml2tex:load-cascaded`, `xml2tex:xslt-mode`, `xml2tex:normalize-calstables`, `xml2tex:resolve-nested-calstables`, `xml2tex:mml2tex`, `xml2tex:store-debug`, `xml2tex:progress-msg`).
+
+### Ports and Options
+
+* Inputs: `source` (primary XML/Hub document), `conf` (XML2TeX configuration), `paths` (`c:param-set` with cascade paths `s9y1-path`..`s9y9-path` and XSLT parameters, including QName parameters), `html2calstable-xslt` (optional HTML-to-CALS override stylesheet), `additional-source` (supplementary XML documents exposed via `collection()` in mode `xml2tex`).
+* Outputs: `result` (primary UTF-8 `text/plain` TeX output), `xml-with-normalized-equations`, `generated-xsl`, and `report` (RelaxNG schema warnings and recovered error reports).
+* Options: `parameters` (`map(xs:QName, item()*)` merged over `paths`), `debug`, `debug-dir-uri`, `status-dir-uri`, `fail-on-error`, `preprocessing`, `table-model` (`tabular`, `tabularx`, `htmltabs`), `table-grid`, `no-table-grid-att`, `no-table-grid-style`, `nested-tables`, `prefix`, `texmap-uri`, `texmap-upgreek-uri`, `only-tex-body`, `set-math-style`, `always-use-left-right`, `collect-all-xsl`, `xslt-version`, and `store-additional-outputs`.
+
+### Required Catalog Dependencies
+
+The XProc 3.0 entry requires only XSLT/XML catalog mappings for `xml2tex`, `xslt-util` (including `functx`), `mml2tex`, and `mml-normalize`. Legacy XProc 1.0 libraries (`xproc-util`, `cascade`, and Calabash 1.x extensions) are not imported.
+
+### Running the XProc 3.0 Verification Suite
+
+The Kotlin/JVM test suite under [`tests/jvm`](tests/jvm/README.md) exercises the XProc 3.0 entry on Eclipse Temurin JDK 17 with the maintained Cartavelio XML Calabash 3 and Saxon HE 12.10 path:
+
+```sh
+cd tests/jvm
+./scripts/with-jdk.sh -- ./gradlew check --no-daemon
+```

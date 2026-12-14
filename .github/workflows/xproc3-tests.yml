@@ -1,0 +1,46 @@
+name: XProc 3 tests
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  xproc3-kotlin:
+    name: Java 17 XProc 3 and Kotlin checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Cache maintained Calabash 3 and Saxon HE jars
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/cartavelio-xml2tex/engines
+          key: xml2tex-engines-saxon-9e8f8d57-calabash-9e6b96ea
+      - name: Cache pinned XSLT dependency archives
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.cache/cartavelio-xml2tex/deps
+          key: xml2tex-deps-xsltutil-7879b307-mml2tex-f81b3e7f-mmlnorm-bdd502df
+      - name: Compile, lint, analyze and run XProc 3 tests
+        working-directory: tests/jvm
+        run: ./gradlew check --no-daemon -Pxml2texEvidenceDir="$RUNNER_TEMP/xml2tex-xproc3-evidence"
+      - name: Retain test and analysis reports
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xml2tex-xproc3-reports
+          path: |
+            tests/jvm/build/test-results/test/
+            tests/jvm/build/reports/detekt/
+          if-no-files-found: ignore
