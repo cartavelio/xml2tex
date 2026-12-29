@@ -430,17 +430,13 @@ xml2tex.set.attributes =
   & [
       a:documentation [
         "Specify the table-model which is used\x{a}" ~
-        "            to create TeX tables. Permitted values are "
-        ns1:code [ "tabular" ]
-        ", "
-        ns1:code [ "tabularx" ]
-        " and "
+        "            to create TeX tables. The permitted value is "
         ns1:code [ "htmltabs" ]
         ".\x{a}" ~
         "          "
       ]
     ]
-    attribute table-model { "tabular" | "tabularx" | "htmltabs" }?
+    attribute table-model { "htmltabs" }?
   & [
       a:documentation [
         "Specify whether table grid lines \x{a}" ~

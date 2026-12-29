@@ -284,19 +284,14 @@
 
   <xml2tex:progress-msg name="msg-2"
     file="xml2tex-convert-tables.txt"
-    message="Convert CALS tables to TeX tabular"
+    message="Convert CALS tables to TeX htmltabs"
     status-dir-uri="{$status-dir-uri}"/>
 
   <p:sink/>
 
   <!-- Resolve effective table options from step options and merged config -->
   <p:variable name="effective-table-model" as="xs:string"
-    select="($table-model[normalize-space()], string(/xml2tex:set/@table-model)[normalize-space()], 'tabularx')[1]">
-    <p:pipe step="store-config" port="result"/>
-  </p:variable>
-
-  <p:variable name="effective-table-grid" as="xs:string"
-    select="($table-grid[normalize-space()], string(/xml2tex:set/@table-grid)[normalize-space()], 'yes')[1]">
+    select="($table-model[normalize-space()], string(/xml2tex:set/@table-model)[normalize-space()], 'htmltabs')[1]">
     <p:pipe step="store-config" port="result"/>
   </p:variable>
 
@@ -305,20 +300,13 @@
       $all-params,
       map {
         QName('', 'table-model'): $effective-table-model,
-        QName('', 'table-grid'): $effective-table-grid,
         QName('', 'table-col-declaration'): string(/xml2tex:set/@table-col-declaration),
         QName('', 'table-first-col-declaration'): string(/xml2tex:set/@table-first-col-declaration),
         QName('', 'table-last-col-declaration'): string(/xml2tex:set/@table-last-col-declaration),
-        QName('', 'table-multirow-width'): (string(/xml2tex:set/@table-multirow-width)[normalize-space()], '*')[1],
         QName('', 'table-subhead-cell-style-regex'): (string(/xml2tex:set/@table-subhead-cell-style-regex)[normalize-space()], 'xerif-subhead-cell-style')[1],
-        QName('', 'no-table-grid-att'): $no-table-grid-att,
-        QName('', 'no-table-grid-style'): $no-table-grid-style,
         QName('', 'debug'): $debug,
         QName('', 'debug-dir-uri'): $debug-dir-uri
-      },
-      if (/xml2tex:set/@table-col-separator) then map { QName('', 'table-col-separator'): string(/xml2tex:set/@table-col-separator) } else map {},
-      if (/xml2tex:set/@table-first-col-separator) then map { QName('', 'table-first-col-separator'): string(/xml2tex:set/@table-first-col-separator) } else map {},
-      if (/xml2tex:set/@table-last-col-separator) then map { QName('', 'table-last-col-separator'): string(/xml2tex:set/@table-last-col-separator) } else map {}
+      }
     ), map { 'duplicates': 'use-last' })
   ">
     <p:pipe step="store-config" port="result"/>
@@ -402,33 +390,10 @@
     </p:otherwise>
   </p:choose>
 
-  <!-- Normalize CALS tables or resolve nested tables unless htmltabs is active -->
-  <p:choose name="resolve-tables-or-normalize">
-    <p:with-input>
-      <p:pipe step="html2cals-tables" port="result"/>
-    </p:with-input>
-    <p:when test="$effective-table-model eq 'htmltabs'">
-      <p:output port="result" primary="true"/>
-      <p:identity/>
-    </p:when>
-    <p:when test="$nested-tables eq 'yes'">
-      <p:output port="result" primary="true"/>
-      <xml2tex:normalize-calstables name="normalize-calstables"/>
-    </p:when>
-    <p:otherwise>
-      <p:output port="result" primary="true"/>
-      <xml2tex:resolve-nested-calstables name="resolve-calstables"/>
-    </p:otherwise>
-  </p:choose>
-
-  <xml2tex:store-debug name="debug-calstables"
-    pipeline-step="{$prefix}14.normalize-calstables"
-    active="{$debug}" base-uri="{$debug-dir-uri}"/>
-
-  <!-- Convert CALS tables to htmltabs or tabular/tabularx processing instructions -->
+  <!-- Convert CALS tables to htmltabs processing instructions -->
   <p:choose name="only-run-if-tables-present">
     <p:with-input>
-      <p:pipe step="debug-calstables" port="result"/>
+      <p:pipe step="html2cals-tables" port="result"/>
     </p:with-input>
     <p:when test="exists(//dbk:entry | //entry)">
       <p:output port="result" primary="true">
@@ -453,24 +418,21 @@
         </p:when>
         <p:otherwise>
           <p:output port="result" primary="true"/>
-          <p:variable name="tabular-fallback" as="xs:string"
-            select="if (doc-available('http://transpect.io/xml2tex/xsl/calstable2tabular.xsl'))
-                    then 'http://transpect.io/xml2tex/xsl/calstable2tabular.xsl'
-                    else string(resolve-uri('../xsl/calstable2tabular.xsl'))"/>
-          <xml2tex:load-cascaded filename="xml2tex/calstable2tabular.xsl"
-            fallback="{$tabular-fallback}"
-            debug="{$debug}" debug-dir-uri="{$debug-dir-uri}">
-            <p:with-input port="paths">
-              <p:pipe step="xml2tex" port="paths"/>
+          <p:error code="xml2tex:unsupported-table-model">
+            <p:with-input>
+              <p:inline>
+                <c:errors>
+                  <c:error code="xml2tex:unsupported-table-model">Unsupported table-model '{$effective-table-model}': only 'htmltabs' is supported.</c:error>
+                </c:errors>
+              </p:inline>
             </p:with-input>
-            <p:with-option name="parameters" select="$all-params"/>
-          </xml2tex:load-cascaded>
+          </p:error>
         </p:otherwise>
       </p:choose>
 
-      <p:xslt name="cals2tabular" template-name="main">
+      <p:xslt name="cals2htmltabs" template-name="main">
         <p:with-input port="source">
-          <p:pipe step="debug-calstables" port="result"/>
+          <p:pipe step="html2cals-tables" port="result"/>
         </p:with-input>
         <p:with-input port="stylesheet">
           <p:pipe step="choose-table-model-xslt" port="result"/>
@@ -482,7 +444,7 @@
         pipeline-step="{$prefix}18.cals2tex"
         active="{$debug}" base-uri="{$debug-dir-uri}">
         <p:with-input port="source">
-          <p:pipe step="cals2tabular" port="result"/>
+          <p:pipe step="cals2htmltabs" port="result"/>
         </p:with-input>
       </xml2tex:store-debug>
     </p:when>
