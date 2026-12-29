@@ -6,7 +6,6 @@
   xmlns:map="http://www.w3.org/2005/xpath-functions/map"
   xmlns:dbk="http://docbook.org/ns/docbook"
   xmlns:mml="http://www.w3.org/1998/Math/MathML"
-  xmlns:calstable="http://docs.oasis-open.org/ns/oasis-exchange/table"
   xmlns:xml2tex="http://transpect.io/xml2tex"
   xmlns:tr="http://transpect.io"
   version="3.0">
@@ -446,35 +445,6 @@
         </p:choose>
       </p:catch>
     </p:try>
-  </p:declare-step>
-
-  <p:declare-step type="xml2tex:normalize-calstables" name="normalize-calstables">
-    <p:input port="source" primary="true"/>
-    <p:output port="result" primary="true"/>
-
-    <p:viewport match="//*:tgroup[not(ancestor::*:entry)]">
-      <p:xslt name="normalize-calstables-xslt">
-        <p:with-input port="stylesheet">
-          <p:document href="http://transpect.io/xslt-util/calstable/xsl/call-normalize.xsl"/>
-        </p:with-input>
-      </p:xslt>
-    </p:viewport>
-  </p:declare-step>
-
-  <p:declare-step type="xml2tex:resolve-nested-calstables" name="resolve-nested-calstables">
-    <p:input port="source" primary="true"/>
-    <p:output port="result" primary="true"/>
-
-    <xml2tex:normalize-calstables name="normalize"/>
-
-    <p:viewport match="*:tgroup[empty(ancestor::*:tgroup)]">
-      <p:xslt>
-        <p:with-input port="stylesheet">
-          <p:document href="http://transpect.io/xslt-util/calstable/xsl/resolve-nested-tables.xsl"/>
-        </p:with-input>
-        <p:with-option name="initial-mode" select="QName('http://docs.oasis-open.org/ns/oasis-exchange/table', 'resolve-nested-tables')"/>
-      </p:xslt>
-    </p:viewport>
   </p:declare-step>
 
   <p:declare-step type="xml2tex:mml2tex" name="mml2tex">

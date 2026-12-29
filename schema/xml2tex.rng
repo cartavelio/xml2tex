@@ -295,11 +295,9 @@
       <optional>
         <attribute name="table-model">
           <a:documentation xmlns="http://www.w3.org/1999/xhtml">Specify the table-model which is used
-            to create TeX tables. Permitted values are <code>tabular</code>, <code>tabularx</code> and <code>htmltabs</code>.
+            to create TeX tables. The permitted value is <code>htmltabs</code>.
           </a:documentation>
           <choice>
-            <value>tabular</value>
-            <value>tabularx</value>
             <value>htmltabs</value>
           </choice>
         </attribute>

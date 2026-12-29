@@ -8,7 +8,7 @@ The maintained XProc 3.0 entry lives under `xpl3/` and resolves through the XML 
 
 * `http://transpect.io/xml2tex/xpl3/xml2tex.xpl` (`xml2tex:convert`): Main Hub/XML-to-TeX pipeline.
 * `http://transpect.io/xml2tex/xpl3/load-config.xpl` (`xml2tex:load-config`): Recursive configuration importer and merger with base URI preservation, charmap override handling, `collect-all-xsl`, and circular-import detection.
-* `http://transpect.io/xml2tex/xpl3/helpers.xpl`: Reusable XProc 3.0 steps (`xml2tex:load-cascaded`, `xml2tex:xslt-mode`, `xml2tex:normalize-calstables`, `xml2tex:resolve-nested-calstables`, `xml2tex:mml2tex`, `xml2tex:store-debug`, `xml2tex:progress-msg`).
+* `http://transpect.io/xml2tex/xpl3/helpers.xpl`: Reusable XProc 3.0 steps (`xml2tex:load-cascaded`, `xml2tex:xslt-mode`, `xml2tex:mml2tex`, `xml2tex:store-debug`, `xml2tex:progress-msg`).
 
 ### Required Catalog Dependencies
 
@@ -28,7 +28,7 @@ The XProc 3.0 entry requires only XSLT/XML catalog mappings for `xml2tex`, `xslt
 
 * Inputs: `source` (primary XML/Hub document), `conf` (XML2TeX configuration), `paths` (`c:param-set` with cascade paths `s9y1-path`..`s9y9-path` and XSLT parameters, including QName parameters), `html2calstable-xslt` (optional HTML-to-CALS override stylesheet), `additional-source` (supplementary XML documents exposed via `collection()` in mode `xml2tex`).
 * Outputs: `result` (primary UTF-8 `text/plain` TeX output), `xml-with-normalized-equations`, `generated-xsl`, and `report` (RelaxNG schema warnings and recovered error reports).
-* Options: `parameters` (`map(xs:QName, item()*)` merged over `paths`), `debug`, `debug-dir-uri`, `status-dir-uri`, `fail-on-error`, `preprocessing`, `table-model` (`tabular`, `tabularx`, `htmltabs`), `table-grid`, `no-table-grid-att`, `no-table-grid-style`, `nested-tables`, `prefix`, `texmap-uri`, `texmap-upgreek-uri`, `only-tex-body`, `set-math-style`, `always-use-left-right`, `collect-all-xsl`, and `xslt-version`.
+* Options: `parameters` (`map(xs:QName, item()*)` merged over `paths`), `debug`, `debug-dir-uri`, `status-dir-uri`, `fail-on-error`, `preprocessing`, `table-model` (`htmltabs`), `table-grid`, `no-table-grid-att`, `no-table-grid-style`, `nested-tables`, `prefix`, `texmap-uri`, `texmap-upgreek-uri`, `only-tex-body`, `set-math-style`, `always-use-left-right`, `collect-all-xsl`, and `xslt-version`.
 
 ### Running the XProc 3.0 Verification Suite
 
@@ -347,14 +347,13 @@ Equations specified in MathML syntax are automatically converted with the module
 
 ## Tables
 
-CALS tables are converted automatically to tabular tables, and HTML tables are converted to CALS tables beforehand (using `xslt-util`'s `html2calstable.xsl` or the optional `html2calstable-xslt` override port).
+CALS tables are converted automatically to `htmltabs` tables, and HTML tables are converted to CALS tables beforehand (using `xslt-util`'s `html2calstable.xsl` or the optional `html2calstable-xslt` override port).
 
 There are config options to allow a minimal set of customization:
 
 ```xml
 <set xmlns="http://transpect.io/xml2tex"
-     table-model="tabular"
-     table-grid="yes"
+     table-model="htmltabs"
      table-col-declaration="c"
      table-first-col-declaration="l"
      table-last-col-declaration="r">
@@ -362,8 +361,7 @@ There are config options to allow a minimal set of customization:
 </set>
 ```
 
-* Permitted values for `table-model` are `tabular`, `tabularx`, and `htmltabs`.
-* Choose `yes` or `no` for `table-grid` to select whether table grid lines should be rendered or not.
+* Permitted value for `table-model` is `htmltabs` (also the default).
 * With `table-col-declaration` you can specify a custom column declaration for all table columns.
 * `table-first-col-declaration` affects the first table column and takes precedence over `table-col-declaration`.
 * `table-last-col-declaration` applies to the last table column and is preferred over `table-col-declaration`.
